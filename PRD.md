@@ -46,3 +46,14 @@ Run `npm ci`, `npm run test`, and `npm run build`. Use `npm run dev` for browser
 - The 16 achievement badges have data-driven thresholds, progress indicators, dates, and one-time rewards. The [README](README.md#progression-and-rewards) lists the conditions and economy values.
 - Hint, Extra Time, Reveal All, and Extra Life follow the [power-up rules](README.md#power-ups). A session allows up to three successfully activated purchases. Pending reveals block gameplay and clean up on restart, exit, or expiration.
 - The separate versioned save records wallet, XP, game totals, Adventure progress, badge dates, and one receipt per terminal session or completed Endless round. Settlement is idempotent, and existing Classic preferences retain their storage key.
+
+## Phase 3 player experience and engagement
+
+- The dashboard provides live navigation into the profile, Quick Play, game modes, Adventure, Daily Challenge, achievements, Theme Store, history, personal leaderboard, analytics, and settings.
+- The [Theme Store catalogue](README.md#player-dashboard-and-theme-store) includes nine complete decks. Space is free. Purchase confirmation and the existing wallet govern unlocks, and an owned deck can equip for free.
+- Daily challenges rotate between five existing modes. The starting local date pins the rules and deck placement. The first clear pays 150 XP and 100 coins. Streak milestones at 3, 7, 14, and 30 consecutive dates each settle once.
+- Local profiles support eight avatars, display-name validation, rank and wallet access, lifetime statistics, and recently unlocked achievements.
+- History records up to 200 sessions. Personal top-ten rankings persist independently and compare matching modes, difficulty, rules, and assistance. Analytics identifies the recorded date range and separates chart samples from lifetime totals.
+- Settings exposes three original music styles, independent music and effects controls, default difficulty, reduced motion, and confirmed reset. Audio starts after a gesture and background playback stops while the tab is hidden.
+- Version 2 progression storage validates and preserves earlier data and keeps history and ranking retention bounded. Features run from loaded static assets and depend on the browser clock and storage. See [storage and offline behavior](README.md#browser-storage-and-offline-use).
+- Run `npm run test` and `npm run build` before release. Browser acceptance covers deck preview and equipping, local midnight rollover, profile editing, assisted ranking filters, audio activation and volume, responsive navigation, and reset cancellation.

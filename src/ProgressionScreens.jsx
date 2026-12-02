@@ -45,10 +45,10 @@ export function PlayerProgress({ data, onAdventure, onAchievements }) {
         value={next ? data.xp - rank.xp : 1} max={next ? next.xp - rank.xp : 1} />
       <p>{next ? `${(next.xp - data.xp).toLocaleString()} XP to ${next.title}` : 'Maximum rank reached'}</p>
     </div>
-    <div className="progress-nav">
+    {onAdventure && onAchievements && <div className="progress-nav">
       <button className="secondary" onClick={onAdventure}><Map size={17} /> Adventure</button>
       <button className="secondary" onClick={onAchievements}><Trophy size={17} /> Achievements</button>
-    </div>
+    </div>}
   </section>
 }
 

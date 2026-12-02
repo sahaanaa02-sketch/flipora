@@ -76,9 +76,54 @@ The 16 badges cover victories (1, 5, 10, 25, and 50), a perfect victory, a Class
 
 Each session allows three uses, including all Endless rounds combined. Powers activate between pair attempts. Active countdowns keep running during temporary reveals, and pausing freezes them. An assisted result remains eligible for ordinary victory rewards and up to two stars. Classic personal bests require unassisted play.
 
-## Browser storage
+## Player dashboard and Theme Store
 
-The versioned `flipora.progression` save stores XP, wallet, lifetime counters, Adventure stars, badge dates, and settlement receipts. The existing `flipora.preferences` save retains Classic personal bests and preferences. The app validates progression on load, accepts recognized fields from unversioned saves, and protects newer schemas from overwrites. Rewards are recorded once per session or completed Endless round.
+The dashboard links to Quick Play, all game modes, Adventure, Daily Challenge, the local profile, achievements, the Theme Store, history, the personal leaderboard, analytics, and settings. The Player Profile supports a 1?24 character name, eight illustrated avatars, and lifetime totals.
+
+| Theme | Price in virtual coins |
+| --- | ---: |
+| Space | Free |
+| Animals | 100 |
+| Food | 150 |
+| Ocean | 200 |
+| Fantasy | 300 |
+| Technology | 400 |
+| Nature | 450 |
+| Sports | 500 |
+| Gems | 750 |
+
+Preview any deck before buying. Purchases require confirmation. Owned themes equip for free and work in every mode.
+
+## Daily Challenge and streaks
+
+The browser's local calendar selects a challenge each day. Its date seeds difficulty, card placement, and Chaos shuffles. Modes cycle through Classic, Time Attack, Survival, Flash Memory, and Chaos. A session keeps its starting date and rules if play crosses midnight. Its first successful clear grants 150 XP and 100 coins in addition to the usual victory rewards. Replays can still earn standard rewards.
+
+Consecutive completed calendar dates increase the streak. Replays keep the same streak, and missing a date breaks it. The current streak remains available through the next calendar day. Milestones are awarded once per local profile.
+
+| Consecutive days | XP | Coins |
+| ---: | ---: | ---: |
+| 3 | 50 | 25 |
+| 7 | 100 | 50 |
+| 14 | 200 | 100 |
+| 30 | 500 | 250 |
+
+## History, leaderboard, and analytics
+
+- Game History stores the most recent 200 sessions, including defeats and sessions ended early. Filters and expandable details show the rules and outcome for each record.
+- The Personal Leaderboard keeps top-ten rankings by compatible configuration and metric independently of recent history. Assisted runs, Adventure levels, custom rules, and distinct daily puzzles have separate lists.
+- Performance Analytics distinguishes lifetime counters from the recorded sample. Use 7-day, 30-day, or all-recorded ranges for summary cards and charts. Completion-time trends use comparable winning runs.
+
+## Audio and settings
+
+Sound effects and background music have separate toggles and volume sliders. Music is off by default. Chill Focus, Cosmic Ambient, and Arcade Energy are generated with Web Audio after a user gesture. Music pauses while the tab is hidden. Settings also includes reduced motion, default difficulty, current theme, game instructions, and a confirmed local progress reset.
+
+## Browser storage and offline use
+
+The app needs no network APIs after the static assets load. It does not include an offline reload cache. The browser clock and LocalStorage drive the daily challenges and virtual wallet, so neither is tamper-proof. Saves are local to this browser and origin.
+
+The existing `flipora.preferences` key retains Classic bests, difficulty, and the effects toggle. The `flipora.progression` save migrates to schema 2 and preserves earlier lifetime progression and supported reward receipts. New sections store profile, themes, streaks, activity, and settings. History starts with Phase 3, so no historical sessions are inferred. Malformed fields fall back to validated defaults, and newer schema versions are protected against overwrites.
+
+To bound storage, the app keeps 200 history records, 400 completed challenge dates, 1,500 recent settlement receipts on reload, and the 48 most recent Daily or Custom leaderboard configurations combined. Standard and Adventure rankings are retained independently of that pool. Lifetime totals and claimed milestones remain separate.
 
 ## Stack
 
@@ -120,6 +165,13 @@ Deploy the generated `dist/` directory to a static host. The preview command ser
 | `src/progression.js` | Save validation, XP, coins, ranks, stars, badges, and reward settlement |
 | `src/ProgressionScreens.jsx` | Adventure map, achievements, wallet, rank, power-ups, and rewards UI |
 | `src/progression.test.js` | Adventure, reward, power-up, and persistence tests |
+| `src/themes.js` | Theme catalogue and profile input validation |
+| `src/daily.js` | Seeded challenges, local calendar helpers, and streaks |
+| `src/activity.js` | History records, comparable rankings, and analytics |
+| `src/ExperienceScreens.jsx` | Dashboard, daily, profile, store, and settings |
+| `src/ActivityScreens.jsx` | History, leaderboard, and analytics screens |
+| `src/music.js` | Original background music and playback lifecycle |
+| `src/experience.test.js` | Phase 3 storage, challenge, theme, and activity tests |
 | `src/styles.css` | Tailwind import, visual styles, and responsive layouts |
 | `src/game.test.js` | Classic regression and Phase 1 rule and timer tests |
 | `vite.config.js` | Vite, React, and Tailwind setup |

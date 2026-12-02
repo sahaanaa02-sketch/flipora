@@ -1,3 +1,4 @@
+import { seededRandom } from './daily.js'
 import { difficulties, gameRules } from './modes.js'
 
 export { difficulties } from './modes.js'
@@ -20,11 +21,11 @@ export function createDeck(difficulty, random) {
   return shuffle(cards, random)
 }
 
-export function createGame(difficulty, random, { mode = 'classic', settings, now = 0, sessionId = null } = {}) {
+export function createGame(difficulty, random, { mode = 'classic', settings, now = 0, sessionId = null, daily = null } = {}) {
   return startRound({
-    mode, difficulty, settings, sessionId, round: 1, score: 0, moves: 0, elapsed: 0,
+    mode, difficulty, settings, sessionId, daily, round: 1, score: 0, moves: 0, elapsed: 0,
     totalMatched: 0, highestCombo: 0, powerUses: 0, lastPowerAt: -Infinity,
-  }, now, random)
+  }, now, daily ? seededRandom(daily.id + ':deck') : random)
 }
 
 function startRound(game, now, random) {
@@ -133,7 +134,8 @@ export function advanceGame(game, now, random) {
   }
   if (game.phase === 'round-complete') return startRound({ ...game, round: game.round + 1 }, now, random)
 
-  const movable = shuffle(game.cards.filter(({ id }) => !game.matched.includes(id)), random)
+  const shuffleRandom = game.daily ? seededRandom(game.daily.id + ':shuffle:' + game.moves) : random
+  const movable = shuffle(game.cards.filter(({ id }) => !game.matched.includes(id)), shuffleRandom)
   const cards = game.cards.map((card) => game.matched.includes(card.id) ? card : movable.shift())
   return { ...game, phase: 'playing', phaseAt: null, cards, outcome: null }
 }

@@ -32,7 +32,7 @@ export function savePreferences(preferences) {
 }
 
 export function eligibleForClassicBest(game) {
-  return game.mode === 'classic' && game.won && game.powerUses === 0
+  return game.mode === 'classic' && !game.daily && game.won && game.powerUses === 0
 }
 
 export function recordCompletion(records, difficulty, time, moves) {
@@ -56,7 +56,8 @@ const melodies = {
   loss: [330, 262, 196],
 }
 
-export function playSound(audio, effect) {
+export function playSound(audio, effect, level = 1) {
+  if (level === 0) return
   if (!window.AudioContext) return
   try {
     audio.current ??= new AudioContext()
@@ -69,7 +70,7 @@ export function playSound(audio, effect) {
       tone.type = 'sine'
       tone.frequency.value = frequency
       volume.gain.setValueAtTime(0.0001, start)
-      volume.gain.exponentialRampToValueAtTime(0.075, start + 0.014)
+      volume.gain.exponentialRampToValueAtTime(Math.max(0.0001, 0.075 * level), start + 0.014)
       volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.15)
       tone.connect(volume).connect(context.destination)
       tone.start(start)

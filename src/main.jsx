@@ -16,8 +16,14 @@ import { eligibleForClassicBest, loadPreferences, playSound, recordCompletion, s
 import { DifficultyOptions, ModeSetup, ModesScreen } from './ModeScreens.jsx'
 import { adventureMode, initialCustom, modes } from './modes.js'
 import { adventureLevels, canPlayLevel } from './adventure.js'
-import { accuracy, loadProgression, saveProgression, sessionRewards, settleGame, spendCoins, starsForGame } from './progression.js'
-import { AchievementsScreen, AdventureMap, PlayerProgress, PowerControls, RewardDetails, RewardNotice, Wallet } from './ProgressionScreens.jsx'
+import { accuracy, buyTheme, equipTheme, loadProgression, normalizeProgression, normalizeSettings, resetPlayerStorage,
+  saveProgression, sessionRewards, settleGame, spendCoins, starsForGame, updateProfile } from './progression.js'
+import { AchievementsScreen, AdventureMap, PowerControls, RewardDetails, RewardNotice, Wallet } from './ProgressionScreens.jsx'
+
+import { Dashboard, DailyScreen, Profile, SettingsScreen, ThemeStore } from './ExperienceScreens.jsx'
+import { AnalyticsScreen, HistoryScreen, LeaderboardScreen } from './ActivityScreens.jsx'
+import { themes } from './themes.js'
+import { useMusic } from './music.js'
 
 const comboMilestones = [2, 3, 5, 8, 10]
 import './styles.css'
@@ -104,7 +110,7 @@ function Welcome({ preferences, onDifficulty, onStart, onHelp, onModes }) {
             <h2 id="difficulty-title">Choose difficulty</h2><p>Pick your challenge to get started.</p>
           </div></div>
           <DifficultyOptions difficulty={preferences.difficulty} onChange={onDifficulty} />
-          <button className="primary start" onClick={onStart}><Play size={17} fill="currentColor" /> Play Classic <ArrowRight size={17} /></button>
+          <button className="primary start" onClick={onStart}><Play size={17} fill="currentColor" /> Quick Play ? Classic <ArrowRight size={17} /></button>
         </section>
 
         <section className="panel records" aria-labelledby="records-title">
@@ -127,7 +133,7 @@ function Welcome({ preferences, onDifficulty, onStart, onHelp, onModes }) {
   )
 }
 
-function GameBoard({ game, coins, rewards, onPower, onSelect, onPause, onResume, onRestart, onHome, onEnd }) {
+function GameBoard({ game, theme, coins, rewards, onPower, onSelect, onPause, onResume, onRestart, onHome, onEnd }) {
   const [now, setNow] = useState(() => performance.now())
   const heading = useRef(null)
   const pauseButton = useRef(null)
@@ -161,7 +167,7 @@ function GameBoard({ game, coins, rewards, onPower, onSelect, onPause, onResume,
     <section className="game-shell" aria-labelledby="game-title">
       <div className="game-heading">
         <button className="text-button" onClick={onHome}><ArrowLeft size={17} /> Home</button>
-        <div className="game-tags"><span className="mode-tag" style={{ color: mode.color }}>{mode.label}{game.mode === 'adventure' && ` ? Level ${game.settings.level}`}</span>
+        <div className="game-tags"><span className="mode-tag" style={{ color: mode.color }}>{game.daily && 'Daily ? '}{mode.label}{game.mode === 'adventure' && ` ? Level ${game.settings.level}`}</span>
         <span className={`level-pill level-${difficulty}`}>{label}</span></div>
       </div>
       <div className="panel game-panel">
@@ -186,11 +192,13 @@ function GameBoard({ game, coins, rewards, onPower, onSelect, onPause, onResume,
         {preview && <div className="phase-note">Memorize the cards <strong>{Math.max(1, Math.ceil((game.phaseAt - now) / 1000))}</strong></div>}
         {powerReveal && <div className="phase-note" role="status"><Sparkles size={16} /> Power-up reveal</div>}
         {shuffling && <div className="phase-note shuffle-note" role="status"><Shuffle size={16} /> Shuffling unmatched cards</div>}
-        <div className={`board board-${difficulty}${shuffling ? ' board-shuffling' : ''}`} inert={game.paused ? true : undefined}>
+        <div className={`board board-${difficulty}${shuffling ? ' board-shuffling' : ''}${theme.id !== 'space' ? ' themed-board' : ''}`}
+          style={{ '--theme-accent': theme.accent, '--theme-surface': theme.surface }} inert={game.paused ? true : undefined}>
           {game.cards.map(({ id, symbol }, index) => {
             const matchedCard = game.matched.includes(id)
             const revealed = preview || matchedCard || game.open.includes(id) || game.revealed.includes(id)
-            const [name, Icon, color] = symbols[symbol]
+            const [, Icon, color] = symbols[symbol]
+            const name = theme.names[symbol]
             const disabled = !canSelect(game) || revealed
             return (
               <button key={id} className={`memory-card${revealed ? ' revealed' : ''}${matchedCard ? ' matched' : ''}`}
@@ -198,8 +206,8 @@ function GameBoard({ game, coins, rewards, onPower, onSelect, onPause, onResume,
                 aria-disabled={disabled}
                 onClick={() => { if (!disabled) onSelect(id) }}>
                 <span className="card-flipper" aria-hidden="true">
-                  <span className="card-back"><Sparkles /></span>
-                  <span className="card-face" style={{ '--symbol': color }}><Icon /></span>
+                  <span className="card-back">{theme.id === 'space' ? <Sparkles /> : <span>{theme.back}</span>}</span>
+                  <span className="card-face" style={{ '--symbol': color }}>{theme.id === 'space' ? <Icon /> : <span>{theme.symbols[symbol]}</span>}</span>
                 </span>
               </button>
             )
@@ -232,7 +240,7 @@ function GameBoard({ game, coins, rewards, onPower, onSelect, onPause, onResume,
   )
 }
 
-function Result({ game, best, rewards, onReplay, onChange, onHome, onMap, onNext }) {
+function Result({ game, best, rewards, onReplay, onChange, onHome, onMap, onNext, onDaily }) {
   const heading = useRef(null)
   useEffect(() => heading.current.focus(), [])
   const ended = game.reason === 'ended'
@@ -259,22 +267,24 @@ function Result({ game, best, rewards, onReplay, onChange, onHome, onMap, onNext
           {ended ? <Layers3 size={54} /> : game.reason === 'time' ? <Clock3 size={54} /> : <Heart size={54} />}
         </motion.div>
       </div>}
-      <div className="game-tags result-tags"><span className="mode-tag" style={{ color: mode.color }}>{mode.label}{game.mode === 'adventure' && ` ? Level ${game.settings.level}`}</span>
+      <div className="game-tags result-tags"><span className="mode-tag" style={{ color: mode.color }}>{game.daily && 'Daily ? '}{mode.label}{game.mode === 'adventure' && ` ? Level ${game.settings.level}`}</span>
         <span className={`level-pill level-${difficulty}`}>{difficulties[difficulty].label}</span></div>
       <h1 id="result-title" tabIndex={-1} ref={heading}>{finale ? 'Adventure complete!' : game.won ? 'Congratulations!' : ended ? 'Session complete' : 'Game Over'}</h1>
       <p>{finale ? 'You cleared all 20 levels across four stages.' : game.won ? 'You matched every pair.' : ended ? 'Your Endless run has ended.' :
         game.reason === 'time' ? 'Time ran out.' : 'You ran out of lives.'}</p>
-      {game.mode === 'classic' && game.won && <div className="best-badge"><Trophy size={16} />
+      {game.mode === 'classic' && !game.daily && game.won && <div className="best-badge"><Trophy size={16} />
         {game.powerUses ? 'Assisted result ? Classic record preserved' : best ? 'New personal best' : 'Personal best still stands'}</div>}
       <div className="result-stats">
         {stats.map(([Icon, label, value]) => <div key={label}><Icon size={19} /><span>{label}<strong>{value}</strong></span></div>)}
       </div>
+      {game.daily && <p>Challenge date ? <time dateTime={game.daily.day}>{game.daily.day}</time></p>}
       <RewardDetails game={game} rewards={rewards} stars={starsForGame(game)} />
       <div className="result-actions">
         {adventure && game.won && !finale && <button className="primary" onClick={() => onNext(game.settings.level + 1)}>
           <Play size={17} /> Next level</button>}
         <button className="primary" onClick={onReplay}><RotateCcw size={17} /> {adventure ? 'Replay level' : 'Play again'}</button>
         {adventure && <button className="secondary" onClick={onMap}>Adventure map</button>}
+        {game.daily && <button className="secondary" onClick={onDaily}>Daily Challenge</button>}
         <button className="secondary" onClick={onChange}><Layers3 size={17} /> Change mode</button>
       </div>
       <button className="text-button" onClick={onHome}><House size={16} /> Return to home</button>
@@ -286,6 +296,7 @@ function App() {
   const [preferences, setPreferences] = useState(loadPreferences)
   const [progression, setProgression] = useState(loadProgression)
   const progressionRef = useRef(progression)
+  const unlockMusic = useMusic(progression.settings)
   const [notice, setNotice] = useState(null)
   const [screen, setScreen] = useState('welcome')
   const [mode, setMode] = useState('classic')
@@ -337,7 +348,7 @@ function App() {
   function commit(next) {
     if (gameRef.current === next) return
     updateGame(next)
-    if (sound && next.outcome) playSound(audio, next.outcome)
+    if (sound && next.outcome) playSound(audio, next.outcome, progressionRef.current.settings.effectsVolume)
     if (next.phase === 'round-complete' || isFinished(next)) settle(next)
     if (!isFinished(next)) return
     if (eligibleForClassicBest(next)) {
@@ -361,14 +372,14 @@ function App() {
     if (current && !isFinished(current)) settle(endSession(current, performance.now()))
   }
 
-  function start(selectedMode = mode, level = gameRef.current?.settings?.level) {
+  function start(selectedMode = mode, level = gameRef.current?.settings?.level, daily = null) {
     if (selectedMode === 'adventure' && !canPlayLevel(progressionRef.current.adventure, level)) return
     leaveGame()
     const sessionId = Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(16).padStart(8, '0')).join('')
     setMode(selectedMode)
-    updateGame(createGame(difficulty, undefined, {
+    updateGame(createGame(daily?.difficulty ?? difficulty, undefined, {
       mode: selectedMode, settings: selectedMode === 'adventure' ? { level } : settings,
-      now: performance.now(), sessionId,
+      now: performance.now(), sessionId, daily,
     }))
     setBest(false)
     setScreen('game')
@@ -409,8 +420,36 @@ function App() {
     setPreferences((previous) => ({ ...previous, difficulty: id }))
   }
 
+  function changeProgress(transform) {
+    const previous = progressionRef.current
+    const next = transform(previous)
+    if (previous === next) return false
+    updateProgression(next)
+    return true
+  }
+
+  function changeSettings(patch) {
+    if (patch.music === true) unlockMusic()
+    changeProgress((data) => ({ ...data, settings: normalizeSettings({ ...data.settings, ...patch }) }))
+  }
+
+  function reset() {
+    try {
+      resetPlayerStorage()
+      updateProgression(normalizeProgression(null))
+      setPreferences(loadPreferences())
+      setNotice(null)
+      setScreen('welcome')
+      window.scrollTo(0, 0)
+      return true
+    } catch {
+      return false
+    }
+  }
+
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={progression.settings.reducedMotion ? 'always' : 'user'}>
+    <div className={progression.settings.reducedMotion ? 'reduce-motion' : undefined}>
       <header className="site-header">
         <div className="site-width flex items-center justify-between">
           <button className="brand" aria-label="Flipora home" onClick={() => navigate('welcome')}>
@@ -424,8 +463,20 @@ function App() {
         </div>
       </header>
       <main className="site-width" tabIndex={-1} ref={main}>
-        {screen === 'welcome' && <PlayerProgress data={progression}
-          onAdventure={() => navigate('adventure')} onAchievements={() => navigate('achievements')} />}
+        {screen === 'welcome' && <Dashboard data={progression} navigate={navigate} />}
+        {screen === 'daily' && <DailyScreen data={progression} onHome={() => navigate('welcome')}
+          onStart={(challenge) => start(challenge.mode, null, challenge)} />}
+        {screen === 'store' && <ThemeStore data={progression} Modal={Modal} onHome={() => navigate('welcome')}
+          buy={(id) => changeProgress((data) => buyTheme(data, id))}
+          equip={(id) => changeProgress((data) => equipTheme(data, id))} />}
+        {screen === 'profile' && <Profile data={progression} onHome={() => navigate('welcome')}
+          save={(name, avatar) => changeProgress((data) => updateProfile(data, name, avatar))} />}
+        {screen === 'history' && <HistoryScreen data={progression} onHome={() => navigate('welcome')} />}
+        {screen === 'leaderboard' && <LeaderboardScreen data={progression} onHome={() => navigate('welcome')} />}
+        {screen === 'analytics' && <AnalyticsScreen data={progression} onHome={() => navigate('welcome')} />}
+        {screen === 'settings' && <SettingsScreen data={progression} preferences={preferences} save={changeSettings}
+          setSound={(sound) => setPreferences((old) => ({ ...old, sound }))} setDifficulty={chooseDifficulty}
+          onHelp={() => setHelpOpen(true)} reset={reset} Modal={Modal} onHome={() => navigate('welcome')} />}
         {screen === 'adventure' && <AdventureMap records={progression.adventure}
           onStart={(level) => start('adventure', level)} onHome={() => navigate('welcome')} />}
         {screen === 'achievements' && <AchievementsScreen data={progression} onHome={() => navigate('welcome')} />}
@@ -434,14 +485,15 @@ function App() {
         {screen === 'modes' && <ModesScreen onHome={() => navigate('welcome')} onPlay={chooseMode} />}
         {screen === 'setup' && <ModeSetup mode={mode} settings={settings} setSettings={setSettings} difficulty={difficulty}
           onDifficulty={chooseDifficulty} onBack={() => navigate('modes')} onStart={() => start()} />}
-        {screen === 'game' && <GameBoard key={game.sessionId} game={game} coins={progression.coins} onPower={usePower}
+        {screen === 'game' && <GameBoard key={game.sessionId} game={game} theme={themes[progression.equippedTheme]} coins={progression.coins} onPower={usePower}
           rewards={sessionRewards(progression, game)}
           onSelect={(id) => commit(selectCard(gameRef.current, id, performance.now()))}
           onPause={() => commit(pauseGame(gameRef.current, performance.now()))}
           onResume={() => updateGame(resumeGame(gameRef.current, performance.now()))}
-          onRestart={() => start()} onHome={() => navigate('welcome')}
+          onRestart={() => start(game.mode, game.settings?.level, game.daily)} onHome={() => navigate('welcome')}
           onEnd={() => commit(endSession(gameRef.current, performance.now()))} />}
-        {screen === 'result' && <Result game={game} best={best} rewards={sessionRewards(progression, game)} onReplay={() => start()}
+        {screen === 'result' && <Result game={game} best={best} rewards={sessionRewards(progression, game)} onReplay={() => start(game.mode, game.settings?.level, game.daily)}
+          onDaily={() => navigate('daily')}
           onMap={() => navigate('adventure')} onNext={(level) => start('adventure', level)}
           onChange={() => navigate('modes')} onHome={() => navigate('welcome')} />}
       </main>
@@ -456,6 +508,7 @@ function App() {
         </ol>
         <button className="primary modal-action" onClick={() => setHelpOpen(false)}>Got it <ArrowRight size={17} /></button>
       </Modal>}
+    </div>
     </MotionConfig>
   )
 }

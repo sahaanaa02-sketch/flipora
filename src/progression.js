@@ -1,8 +1,12 @@
 import { adventureLevels, canPlayLevel } from './adventure.js'
 import { isFinished } from './game.js'
+import { completeDaily, dailyBonus, dailyChallenge, shiftDay, streakMilestones, validDay } from './daily.js'
+import { avatars, cleanName, musicStyles, themes, validName } from './themes.js'
+import { historyLimit, keepLeaders, normalizeActivity, recordGame } from './activity.js'
 
 const key = 'flipora.progression'
-const version = 1
+const version = 2
+const receiptLimit = 1500
 const baseRewards = { easy: [50, 20], medium: [100, 40], hard: [150, 60] }
 export const starThresholds = { gold: 0.8, silver: 0.5 }
 
@@ -66,13 +70,48 @@ export const achievements = [
 ]
 
 const counters = ['xp', 'coins', 'coinsEarned', 'coinsSpent', 'played', 'wins', 'losses', 'matches',
-  'highestCombo', 'perfectWins', 'fastClassicWins']
+  'highestCombo', 'highestScore', 'perfectWins', 'fastClassicWins']
 const count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : 0
 const date = (value) => typeof value === 'string' && Number.isFinite(Date.parse(value))
 
+export function normalizeSettings(saved) {
+  const volume = (value, fallback) => Number.isFinite(value) && value >= 0 && value <= 1 ? value : fallback
+  return {
+    music: saved?.music === true, style: musicStyles.includes(saved?.style) ? saved.style : musicStyles[0],
+    musicVolume: volume(saved?.musicVolume, 0.45), effectsVolume: volume(saved?.effectsVolume, 1),
+    reducedMotion: saved?.reducedMotion === true,
+  }
+}
+
+export function updateProfile(data, name, avatar) {
+  if (!validName(name) || !Number.isInteger(avatar) || !avatars[avatar]) return data
+  return { ...data, profile: { name: cleanName(name), avatar } }
+}
+
 export function normalizeProgression(saved) {
+  const owned = ['space', ...new Set((Array.isArray(saved?.ownedThemes) ? saved.ownedThemes : [])
+    .filter((id) => id !== 'space' && Object.hasOwn(themes, id)))]
+  const days = [...new Set((Array.isArray(saved?.daily?.days) ? saved.daily.days : []).filter(validDay))].sort().slice(-400)
+  const last = days.at(-1) ?? null
+  const claimed = streakMilestones.map(([number]) => number).filter((number) =>
+    Array.isArray(saved?.daily?.claimed) && saved.daily.claimed.includes(number))
+  let current = 0
+  let longest = count(saved?.daily?.longest)
+  for (const [index, day] of days.entries()) {
+    current = index && days[index - 1] === shiftDay(day, -1) ? current + 1 : 1
+    longest = Math.max(longest, current)
+  }
+  if (last && saved?.daily?.last === last && days.length === 400) current = Math.max(current, count(saved.daily.current))
   const data = { version, ...Object.fromEntries(counters.map((name) => [name, count(saved?.[name])])),
-    adventure: {}, badges: {}, settlements: {} }
+    adventure: {}, badges: {}, settlements: {}, ...normalizeActivity(saved),
+    profile: {
+      name: validName(saved?.profile?.name) ? cleanName(saved.profile.name) : 'Player',
+      avatar: Number.isInteger(saved?.profile?.avatar) && avatars[saved.profile.avatar] ? saved.profile.avatar : 0,
+    },
+    ownedThemes: owned, equippedTheme: owned.includes(saved?.equippedTheme) ? saved.equippedTheme : 'space',
+    daily: { days, last, current, longest: Math.max(longest, current), claimed },
+    settings: normalizeSettings(saved?.settings),
+  }
   for (const { id } of adventureLevels) {
     const record = saved?.adventure?.[id]
     if (!Number.isInteger(record?.stars) || record.stars < 1 || record.stars > 3) break
@@ -81,7 +120,7 @@ export function normalizeProgression(saved) {
   for (const { id } of achievements) {
     if (date(saved?.badges?.[id])) data.badges[id] = saved.badges[id]
   }
-  for (const [id, receipt] of Object.entries(saved?.settlements ?? {})) {
+  for (const [id, receipt] of Object.entries(saved?.settlements ?? {}).slice(-receiptLimit)) {
     if (!/^[\w-]+:(?:final|round-[1-9]\d*)$/.test(id) || !receipt || typeof receipt !== 'object') continue
     data.settlements[id] = {
       xp: count(receipt.xp), coins: count(receipt.coins),
@@ -121,6 +160,16 @@ export function spendCoins(data, cost) {
   return { ...data, coins: data.coins - cost, coinsSpent: data.coinsSpent + cost }
 }
 
+export function buyTheme(data, id) {
+  if (!Object.hasOwn(themes, id) || data.ownedThemes.includes(id)) return data
+  const paid = spendCoins(data, themes[id].price)
+  return paid === data ? data : { ...paid, ownedThemes: [...data.ownedThemes, id] }
+}
+
+export function equipTheme(data, id) {
+  return data.ownedThemes.includes(id) && data.equippedTheme !== id ? { ...data, equippedTheme: id } : data
+}
+
 function credit(data, xp, coins) {
   data.xp += xp
   data.coins += coins
@@ -131,12 +180,14 @@ export function settleGame(data, game, now = new Date().toISOString()) {
   const round = game.mode === 'endless' && game.phase === 'round-complete'
   const id = `${game.sessionId}:${round ? `round-${game.round}` : 'final'}`
   if (!game.sessionId || Object.hasOwn(data.settlements, id) || (!round && !isFinished(game))) return data
+  if (!round && data.history.some((entry) => entry.id === game.sessionId)) return data
 
   const level = game.mode === 'adventure' ? game.settings.level : null
   if (level !== null && !canPlayLevel(data.adventure, level)) return data
 
   const next = { ...data, adventure: { ...data.adventure }, badges: { ...data.badges } }
   const perfect = game.won && game.totalMatched === game.moves && game.powerUses === 0
+  next.highestScore = Math.max(data.highestScore, game.score)
   next.highestCombo = Math.max(data.highestCombo, game.highestCombo)
   if (!round) {
     next.played += 1
@@ -144,7 +195,7 @@ export function settleGame(data, game, now = new Date().toISOString()) {
     next.losses += Number(!game.won)
     next.matches += game.totalMatched
     next.perfectWins += Number(perfect)
-    next.fastClassicWins += Number(game.won && game.mode === 'classic' && game.rules.difficulty === 'easy' &&
+    next.fastClassicWins += Number(game.won && game.mode === 'classic' && !game.daily && game.rules.difficulty === 'easy' &&
       game.elapsed <= 30000 && game.powerUses === 0)
   }
   if (game.won || round) credit(next, ...baseRewards[game.rules.difficulty])
@@ -153,6 +204,15 @@ export function settleGame(data, game, now = new Date().toISOString()) {
     const prior = data.adventure[level]
     if (!prior) credit(next, 100, 50)
     next.adventure[level] = { stars: Math.max(prior?.stars ?? 0, starsForGame(game)), completedAt: prior?.completedAt ?? now }
+  }
+
+  if (game.won && game.daily && dailyChallenge(game.daily.day)?.id === game.daily.id) {
+    const result = completeDaily(data.daily, game.daily.day)
+    if (result) {
+      next.daily = result.daily
+      credit(next, dailyBonus.xp, dailyBonus.coins)
+      for (const [,xp,coins] of result.milestones) credit(next, xp, coins)
+    }
   }
 
   const unlocked = []
@@ -166,10 +226,20 @@ export function settleGame(data, game, now = new Date().toISOString()) {
     }
   }
   const rank = playerRank(next.xp)
-  return { ...next, settlements: { ...data.settlements, [id]: {
+  const receipt = {
     xp: next.xp - data.xp, coins: next.coinsEarned - data.coinsEarned, badges: unlocked,
     rank: rank !== playerRank(data.xp) ? rank.title : null,
-  } } }
+  }
+  const settlements = { ...data.settlements, [id]: receipt }
+  const expired = Object.keys(settlements).filter((key) => !key.startsWith(game.sessionId + ':'))
+  for (const key of expired.slice(0, Math.max(0, Object.keys(settlements).length - receiptLimit))) delete settlements[key]
+  next.settlements = settlements
+  if (!round) {
+    const record = recordGame(game, sessionRewards(next, game), starsForGame(game), now)
+    next.history = [record, ...data.history].slice(0, historyLimit)
+    next.leaders = keepLeaders(data.leaders, record)
+  }
+  return next
 }
 
 export function sessionRewards(data, game) {
@@ -180,4 +250,10 @@ export function sessionRewards(data, game) {
     xp: total.xp + receipt.xp, coins: total.coins + receipt.coins,
     badges: [...total.badges, ...receipt.badges], rank: receipt.rank ?? total.rank,
   }), { xp: 0, coins: 0, badges: [], rank: null })
+}
+
+export function resetPlayerStorage(storage) {
+  const target = storage ?? globalThis.localStorage
+  target.removeItem('flipora.progression')
+  target.removeItem('flipora.preferences')
 }

@@ -250,7 +250,7 @@ describe('Persistence and migration', () => {
     const preferences = local.getItem('flipora.preferences')
     local.setItem('flipora.progression', '{"xp":510,"coins":50,"coinsEarned":100,"coinsSpent":50}')
     const data = loadProgression(local)
-    expect(data).toMatchObject({ version: 1, xp: 510, coins: 50, coinsEarned: 100, coinsSpent: 50 })
+    expect(data).toMatchObject({ version: 2, xp: 510, coins: 50, coinsEarned: 100, coinsSpent: 50 })
     const won = clear(game())
     const settled = settleGame(data, won, stamp)
     expect(saveProgression(settled, local)).toBe(true)
@@ -266,7 +266,7 @@ describe('Persistence and migration', () => {
     expect(loadProgression(local)).toEqual(fresh())
     local.setItem('flipora.progression', '{"version":1,"coins":-7,"xp":"100","adventure":{"2":{"stars":3}}}')
     expect(loadProgression(local)).toEqual(fresh())
-    const future = '{"version":2,"future":true,"xp":999}'
+    const future = '{"version":3,"future":true,"xp":999}'
     local.setItem('flipora.progression', future)
     expect(saveProgression(fresh(), local)).toBe(false)
     expect(local.getItem('flipora.progression')).toBe(future)
