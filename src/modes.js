@@ -1,8 +1,12 @@
+import { adventureLevels } from './adventure.js'
+
 export const difficulties = {
   easy: { label: 'Easy', pairs: 6 },
   medium: { label: 'Medium', pairs: 8 },
   hard: { label: 'Hard', pairs: 12 },
 }
+
+export const adventureMode = { label: 'Adventure', color: '#ffd183' }
 
 export const modes = {
   classic: { label: 'Classic', description: 'Find every pair at your own pace.', challenge: 'Three difficulties', color: '#bd9cff' },
@@ -34,6 +38,10 @@ export function validateCustom(settings) {
   })
 }
 
+export function difficultyForPairs(pairs) {
+  return Object.keys(difficulties).find((key) => difficulties[key].pairs === pairs)
+}
+
 export function gameRules(mode, difficulty, settings, round = 1) {
   const rules = { difficulty, countdown: null, lives: null, preview: 0, shuffle: 0, bonus: 0 }
   switch (mode) {
@@ -48,12 +56,19 @@ export function gameRules(mode, difficulty, settings, round = 1) {
       lives: round < 2 ? null : round < 4 ? 7 : round < 6 ? 5 : 3,
       countdown: round < 3 ? null : Math.max(30000, 95000 - round * 5000),
     }
+    case 'adventure': {
+      const level = adventureLevels[settings?.level - 1]
+      if (!level || settings.level !== level.id) throw new RangeError('Unknown Adventure level')
+      return { ...rules, difficulty: difficultyForPairs(level.pairs), lives: level.lives,
+        countdown: level.seconds === null ? null : level.seconds * 1000,
+        preview: level.preview * 1000, shuffle: level.shuffle }
+    }
     case 'custom': {
       if (!validateCustom(settings)) throw new RangeError('Invalid custom game settings')
       const value = (key, fallback) => settings[key].enabled ? settings[key].value : fallback
       return {
         ...rules,
-        difficulty: Object.keys(difficulties).find((key) => difficulties[key].pairs === settings.pairs),
+        difficulty: difficultyForPairs(settings.pairs),
         countdown: settings.countdown.enabled ? settings.countdown.value * 1000 : null,
         lives: value('lives', null),
         preview: value('preview', 0) * 1000,

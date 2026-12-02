@@ -35,3 +35,14 @@ Extend the original memory game into seven single-player modes with one board an
 ## Verification
 
 Run `npm ci`, `npm run test`, and `npm run build`. Use `npm run dev` for browser checks of the mode picker, active boards, results, and responsive layouts.
+
+## Phase 2 progression and rewards
+
+- Adventure has 20 levels split across The Beginning, The Time Trial, The Survivor, and Memory Master. The [README](README.md#adventure-levels) lists the rule presets. Only the first uncleared level and all cleared levels are playable. Each completed level retains its best 1?3 stars and first clear date. Level 20 has its own celebration.
+- Successful clears award XP and coins by board size. The first Adventure clear, perfect unassisted victories, and newly unlocked achievements add bonuses. Endless settles each completed round independently. Failed or abandoned sessions earn no base victory reward.
+- The player level starts at 1 and advances every 250 XP. Seven separate ranks use fixed XP thresholds. The home screen displays rank progress, and rank changes surface in notifications and results.
+- Each match adds 100 score plus 10 per preceding match in the current streak. A miss or new round resets the combo. Session score and highest combo survive Endless round changes.
+- Stars use accuracy thresholds of 80% and 50%. Assisted success is capped at two stars. The original Classic bests are eligible for updates only from unassisted wins.
+- The 16 achievement badges have data-driven thresholds, progress indicators, dates, and one-time rewards. The [README](README.md#progression-and-rewards) lists the conditions and economy values.
+- Hint, Extra Time, Reveal All, and Extra Life follow the [power-up rules](README.md#power-ups). A session allows up to three successfully activated purchases. Pending reveals block gameplay and clean up on restart, exit, or expiration.
+- The separate versioned save records wallet, XP, game totals, Adventure progress, badge dates, and one receipt per terminal session or completed Endless round. Settlement is idempotent, and existing Classic preferences retain their storage key.

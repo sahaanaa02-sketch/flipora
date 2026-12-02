@@ -177,9 +177,9 @@ describe('Phase 1 modes', () => {
       game = advanceGame(game, now, () => 0)
       now += 10
     }
-    expect(game).toMatchObject({ round: 5, moves: 38, totalMatched: 38, score: 10600, lives: 5 })
+    expect(game).toMatchObject({ round: 5, moves: 38, totalMatched: 38, score: 5550, lives: 5 })
     expect(game.budget).toBe(70000)
-    expect(endSession(game, now)).toMatchObject({ phase: 'lost', reason: 'ended', round: 5, score: 10600 })
+    expect(endSession(game, now)).toMatchObject({ phase: 'lost', reason: 'ended', round: 5, score: 5550 })
   })
 
   it('blocks Flash Memory input, freezes the preview on pause and starts timing at concealment', () => {

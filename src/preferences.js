@@ -31,6 +31,10 @@ export function savePreferences(preferences) {
   }
 }
 
+export function eligibleForClassicBest(game) {
+  return game.mode === 'classic' && game.won && game.powerUses === 0
+}
+
 export function recordCompletion(records, difficulty, time, moves) {
   const previous = records[difficulty]
   const faster = previous?.time == null || time < previous.time

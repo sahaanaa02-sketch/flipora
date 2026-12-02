@@ -20,9 +20,10 @@ export function createDeck(difficulty, random) {
   return shuffle(cards, random)
 }
 
-export function createGame(difficulty, random, { mode = 'classic', settings, now = 0 } = {}) {
+export function createGame(difficulty, random, { mode = 'classic', settings, now = 0, sessionId = null } = {}) {
   return startRound({
-    mode, difficulty, settings, round: 1, score: 0, moves: 0, elapsed: 0, totalMatched: 0,
+    mode, difficulty, settings, sessionId, round: 1, score: 0, moves: 0, elapsed: 0,
+    totalMatched: 0, highestCombo: 0, powerUses: 0, lastPowerAt: -Infinity,
   }, now, random)
 }
 
@@ -30,7 +31,7 @@ function startRound(game, now, random) {
   const rules = gameRules(game.mode, game.difficulty, game.settings, game.round)
   const phase = rules.preview ? 'preview' : rules.countdown !== null ? 'playing' : 'ready'
   return {
-    ...game, rules, phase, cards: createDeck(rules.difficulty, random), open: [], matched: [],
+    ...game, rules, phase, combo: 0, revealed: [], cards: createDeck(rules.difficulty, random), open: [], matched: [],
     lives: rules.lives, budget: rules.countdown, roundStarted: game.elapsed,
     startedAt: phase === 'playing' ? now : null, phaseAt: rules.preview ? now + rules.preview : null,
     mismatchAt: null, paused: false, outcome: null, won: false,
@@ -57,7 +58,7 @@ function finish(game, now, reason) {
   const won = reason === 'clear'
   return {
     ...game, phase: won ? 'won' : 'lost', won, reason, elapsed: elapsedTime(game, now),
-    startedAt: null, phaseAt: null, mismatchAt: null, paused: false,
+    startedAt: null, phaseAt: null, mismatchAt: null, revealed: [], paused: false,
     outcome: won ? 'win' : reason === 'ended' ? null : 'loss',
   }
 }
@@ -82,15 +83,17 @@ export function selectCard(game, id, now) {
   const first = game.cards.find((entry) => entry.id === open[0])
   if (first.symbol !== card.symbol) {
     const lives = game.lives === null ? null : game.lives - 1
-    const miss = { ...current, lives, outcome: 'miss', mismatchAt: now + 800 }
+    const miss = { ...current, lives, combo: 0, outcome: 'miss', mismatchAt: now + 800 }
     return lives === 0 ? finish(miss, now, 'lives') : miss
   }
 
   const matched = [...game.matched, ...open]
+  const combo = game.combo + 1
   const next = {
     ...current, matched, open: [], outcome: 'match', totalMatched: game.totalMatched + 1,
     budget: game.budget === null ? null : game.budget + game.rules.bonus,
-    score: game.mode === 'endless' ? game.score + 100 * game.round : game.score,
+    combo, highestCombo: Math.max(combo, game.highestCombo),
+    score: game.score + 100 + 10 * game.combo,
   }
   if (matched.length < game.cards.length) return maybeShuffle(next, now)
   if (game.mode !== 'endless') return finish(next, now, 'clear')
@@ -125,6 +128,9 @@ export function advanceGame(game, now, random) {
   if (game.phase === 'preview') {
     return { ...game, phase: 'playing', phaseAt: null, startedAt: deadline }
   }
+  if (game.phase === 'power-reveal') return {
+    ...game, phase: game.resumeAfterReveal, phaseAt: null, revealed: [], outcome: null,
+  }
   if (game.phase === 'round-complete') return startRound({ ...game, round: game.round + 1 }, now, random)
 
   const movable = shuffle(game.cards.filter(({ id }) => !game.matched.includes(id)), random)
@@ -153,7 +159,9 @@ export function resumeGame(game, now) {
 }
 
 export function endSession(game, now) {
-  return game.mode === 'endless' && !isFinished(game) ? finish(game, now, 'ended') : game
+  if (isFinished(game)) return game
+  const current = nextDeadline(game) <= now ? advanceGame(game, now) : game
+  return isFinished(current) ? current : finish(current, now, 'ended')
 }
 
 export function scheduleGame(game, onAdvance, clock = performance, timers = globalThis) {
@@ -181,4 +189,39 @@ export function formatTime(milliseconds) {
 
 export function formatCountdown(milliseconds) {
   return formatTime(Math.ceil(milliseconds / 1000) * 1000)
+}
+
+export const powerUps = {
+  hint: { label: 'Hint', cost: 20, description: 'Reveal one matching pair for 1.5 seconds.' },
+  time: { label: 'Extra Time', cost: 30, description: 'Add 10 seconds to the countdown.' },
+  reveal: { label: 'Reveal All', cost: 50, description: 'Reveal all remaining cards for 2 seconds.' },
+  life: { label: 'Extra Life', cost: 40, description: 'Restore one lost life.' },
+}
+export const maxPowerUses = 3
+
+export function applicablePower(game, key) {
+  if (key === 'time') return game.budget !== null
+  if (key === 'life') return game.lives !== null
+  return Object.hasOwn(powerUps, key)
+}
+
+export function canUsePower(game, key, coins) {
+  return applicablePower(game, key) && canSelect(game) && game.open.length === 0 &&
+    game.powerUses < maxPowerUses && coins >= powerUps[key].cost &&
+    (key !== 'life' || game.lives < game.rules.lives)
+}
+
+export function activatePower(game, key, coins, now, random = Math.random) {
+  if (!canUsePower(game, key, coins) || now - game.lastPowerAt < 350 || nextDeadline(game) <= now) return game
+  const next = { ...game, powerUses: game.powerUses + 1, lastPowerAt: now, outcome: null }
+  if (key === 'time') return { ...next, budget: game.budget + 10000 }
+  if (key === 'life') return { ...next, lives: game.lives + 1 }
+
+  const remaining = game.cards.filter(({ id }) => !game.matched.includes(id))
+  const symbol = remaining[Math.floor(random() * remaining.length)].symbol
+  const revealed = key === 'hint' ? remaining.filter((card) => card.symbol === symbol) : remaining
+  return {
+    ...next, phase: 'power-reveal', resumeAfterReveal: game.phase,
+    phaseAt: now + (key === 'hint' ? 1500 : 2000), revealed: revealed.map(({ id }) => id),
+  }
 }
