@@ -1,30 +1,37 @@
-# Flipora product requirements
+# Flipora 2.0 product requirements
 
-## Objective
+## Phase 1 objective
 
-Create a fast, approachable browser memory game that players can replay to improve their time or move count.
+Extend the original memory game into seven single-player modes with one board and rule engine. Keep the existing dark theme, brand assets, keyboard support, and Classic records.
 
 ## Player flow
 
-1. On the welcome screen, review the rules and personal bests, choose a difficulty, and start a game.
-2. Flip two cards per attempt. Track completion time, moves, and matched pairs. Pause to hide the board or restart with a fresh shuffle.
-3. After matching every pair, review the result and any personal best. Replay, change difficulty, or return home.
+1. Start Classic from home or choose a mode from the game mode picker.
+2. Select a difficulty or configure Custom Game options where applicable. Endless starts with its first board.
+3. Use the board HUD to track moves, matches, time, lives, and round information. Pause, resume, or restart as needed.
+4. Review the outcome, then replay the same settings, change mode, or return home.
 
-## Difficulty
+## Modes and completion
 
-| Level | Cards | Pairs | Desktop board |
-| --- | --- | --- | --- |
-| Easy | 12 | 6 | 4 columns by 3 rows |
-| Medium | 16 | 8 | 4 columns by 4 rows |
-| Hard | 24 | 12 | 6 columns by 4 rows |
+| Mode | Phase 1 acceptance criteria |
+| --- | --- |
+| Classic | Easy, Medium, and Hard support 6, 8, and 12 pairs. Completed runs can update the original personal-best records. |
+| Time Attack | Start at 60 seconds and add 3 seconds per match. Warn below 10 seconds and lose at zero. |
+| Survival | Start with five lives, lose one per mismatch, and end immediately at zero. Show remaining lives in results. |
+| Endless | Start with six pairs, increase to eight in round two and cap at twelve from round three. Add lives in round two and a countdown from round three. Carry forward score, matched pairs, moves, and elapsed play time. Report the highest round reached and score on loss or voluntary completion. |
+| Flash Memory | Reveal the board for three active seconds, block flips during that time, then hide cards and start play timing. |
+| Chaos | Shuffle unmatched cards every five completed attempts after pair resolution. During the transition, block card input and keep matched cards fixed. |
+| Custom Game | Validate board sizes and all enabled countdown, lives, preview, and shuffle values before creating a session. |
 
-## Acceptance criteria
+## Shared behavior
 
-- Each shuffled deck contains exactly two copies of each symbol with unique card IDs.
-- The first flip starts the clock. The second flip counts as one move. Invalid selections leave the state unchanged.
-- Matches stay visible. A mismatch stays visible for 800 milliseconds of active play and blocks additional flips until it closes.
-- Pausing freezes the clock and pending mismatch countdown. Resuming restores the board and continues both. Restarting or leaving clears pending work.
-- Victory freezes the clock and updates best time and lowest moves independently for the selected difficulty.
-- The browser stores preferences and records locally. Gameplay continues if storage is unavailable.
-- The UI supports keyboard navigation, hides face-down identities from assistive technology, respects reduced motion, and fits mobile layouts.
-- The application is served as static assets with no server, account, or database.
+- The engine supports ready, preview, playing, paused, shuffling, round complete, won, and lost phases.
+- The first eligible deadline drives each scheduled transition. A pause freezes active timers and hides the board. Restart and navigation discard pending work.
+- Only a valid second flip counts as a move. Matches stay visible, and ordinary mismatches close after 800 milliseconds of active play.
+- Results show the mode, difficulty, time played, moves, matched pairs, and any applicable lives, countdown, round, score, or Classic best.
+- Layouts support desktop, laptop, tablet, and mobile. Controls remain keyboard accessible, and reduced-motion preferences control game animations.
+- The application remains a static, single-player game and preserves its LocalStorage format.
+
+## Verification
+
+Run `npm ci`, `npm run test`, and `npm run build`. Use `npm run dev` for browser checks of the mode picker, active boards, results, and responsive layouts.

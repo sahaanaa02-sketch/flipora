@@ -1,18 +1,20 @@
-﻿import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { motion, MotionConfig, useReducedMotion } from 'framer-motion'
 import {
   ArrowLeft, ArrowRight, AudioLines, CircleHelp, Clock3, Clover, Command, Crown,
-  Diamond, Flame, Gamepad2, Gem, House, Layers3, Magnet, Moon, Orbit, Pause,
-  Play, RotateCcw, Sparkles, Star, Target, Trophy, Volume2, VolumeX, X, Zap,
+  Diamond, Flame, Gamepad2, Gem, Heart, House, Layers3, Magnet, Moon, Orbit, Pause,
+  Play, RotateCcw, Shuffle, Sparkles, Star, Target, Trophy, Volume2, VolumeX, X, Zap,
 } from 'lucide-react'
 import '@fontsource-variable/outfit/wght.css'
 import '@fontsource-variable/inter/wght.css'
 import {
-  createGame, difficulties, elapsedTime, formatTime, pauseGame, resolveMismatch,
-  resumeGame, selectCard,
+  canSelect, createGame, difficulties, elapsedTime, endSession, formatCountdown, formatTime,
+  isFinished, pauseGame, remainingTime, resumeGame, scheduleGame, selectCard,
 } from './game.js'
 import { loadPreferences, playSound, recordCompletion, savePreferences } from './preferences.js'
+import { DifficultyOptions, ModeSetup, ModesScreen } from './ModeScreens.jsx'
+import { initialCustom, modes } from './modes.js'
 import './styles.css'
 
 const levels = [
@@ -77,7 +79,7 @@ function Illustration({ victory = false }) {
   )
 }
 
-function Welcome({ preferences, onDifficulty, onStart, onHelp }) {
+function Welcome({ preferences, onDifficulty, onStart, onHelp, onModes }) {
   return (
     <>
       <section className="hero panel" aria-labelledby="welcome-title">
@@ -85,7 +87,8 @@ function Welcome({ preferences, onDifficulty, onStart, onHelp }) {
           <div className="hero-label"><Gamepad2 size={15} /> MEMORY MATCH GAME</div>
           <h1 id="welcome-title">Flip. Match.<br /><span>Master.</span></h1>
           <p>Flip cards, find matching pairs, and see how fast you can clear the board. Think you can beat your best?</p>
-          <button className="text-button" onClick={onHelp}><CircleHelp size={17} /> How to play <ArrowRight size={15} /></button>
+          <div className="hero-actions"><button className="text-button" onClick={onHelp}><CircleHelp size={17} /> How to play</button>
+          <button className="secondary" onClick={onModes}><Gamepad2 size={16} /> Game modes <ArrowRight size={15} /></button></div>
         </div>
         <Illustration />
       </section>
@@ -95,22 +98,8 @@ function Welcome({ preferences, onDifficulty, onStart, onHelp }) {
           <div className="section-heading"><span className="section-icon"><Gamepad2 /></span><div>
             <h2 id="difficulty-title">Choose difficulty</h2><p>Pick your challenge to get started.</p>
           </div></div>
-          <fieldset className="level-list">
-            <legend className="sr-only">Difficulty</legend>
-            {levels.map(({ id, Icon }) => {
-              const level = difficulties[id]
-              return (
-                <label className={`level level-${id}`} key={id}>
-                  <input type="radio" name="difficulty" value={id}
-                    checked={preferences.difficulty === id} onChange={() => onDifficulty(id)} />
-                  <span className="level-icon"><Icon /></span>
-                  <span className="level-name"><strong>{level.label}</strong><small>{level.pairs * 2} cards · {level.pairs} pairs</small></span>
-                  <span className="radio-dot" aria-hidden="true" />
-                </label>
-              )
-            })}
-          </fieldset>
-          <button className="primary start" onClick={onStart}><Play size={17} fill="currentColor" /> Start game <ArrowRight size={17} /></button>
+          <DifficultyOptions difficulty={preferences.difficulty} onChange={onDifficulty} />
+          <button className="primary start" onClick={onStart}><Play size={17} fill="currentColor" /> Play Classic <ArrowRight size={17} /></button>
         </section>
 
         <section className="panel records" aria-labelledby="records-title">
@@ -133,7 +122,7 @@ function Welcome({ preferences, onDifficulty, onStart, onHelp }) {
   )
 }
 
-function GameBoard({ game, difficulty, onSelect, onPause, onResume, onRestart, onHome }) {
+function GameBoard({ game, onSelect, onPause, onResume, onRestart, onHome, onEnd }) {
   const [now, setNow] = useState(() => performance.now())
   const heading = useRef(null)
   const pauseButton = useRef(null)
@@ -146,41 +135,60 @@ function GameBoard({ game, difficulty, onSelect, onPause, onResume, onRestart, o
     }
   }, [game.paused])
   useEffect(() => {
-    if (game.startedAt === null) return
+    if (game.paused || (game.startedAt === null && game.phase !== 'preview')) return
     const tick = () => setNow(performance.now())
     tick()
     const timer = window.setInterval(tick, 125)
     return () => window.clearInterval(timer)
-  }, [game.startedAt])
+  }, [game.startedAt, game.phase, game.paused])
 
+  const difficulty = game.rules.difficulty
   const { pairs, label } = difficulties[difficulty]
+  const mode = modes[game.mode]
+  const countdown = remainingTime(game, now)
+  const preview = game.phase === 'preview'
+  const roundComplete = game.phase === 'round-complete'
+  const shuffling = game.phase === 'shuffling'
   const matched = game.matched.length / 2
   const time = elapsedTime(game, Math.max(now, game.startedAt ?? 0))
   return (
     <section className="game-shell" aria-labelledby="game-title">
       <div className="game-heading">
         <button className="text-button" onClick={onHome}><ArrowLeft size={17} /> Home</button>
-        <span className={`level-pill level-${difficulty}`}>{label}</span>
+        <div className="game-tags"><span className="mode-tag" style={{ color: mode.color }}>{mode.label}</span>
+        <span className={`level-pill level-${difficulty}`}>{label}</span></div>
       </div>
       <div className="panel game-panel">
         <h1 id="game-title" ref={heading} tabIndex={-1}>Find the pairs</h1>
         <div className="game-stats">
-          <div><Clock3 /><span>Time<strong>{formatTime(time)}</strong></span></div>
+          <div className={countdown !== null && countdown < 10000 ? 'time-warning' : undefined}><Clock3 />
+            <span>{countdown === null ? 'Time' : 'Time left'}<strong>{countdown === null ? formatTime(time) : formatCountdown(countdown)}</strong></span></div>
           <div><RotateCcw /><span>Moves<strong>{game.moves}</strong></span></div>
           <div><Layers3 /><span>Matched<strong>{matched} / {pairs}</strong></span></div>
         </div>
+        {(game.lives !== null || game.mode === 'endless') && <div className="mode-hud">
+          {game.mode === 'endless' && <span>Round <strong>{game.round}</strong><span className="score-label">Score <strong>{game.score}</strong></span></span>}
+          {game.lives !== null && <span className="life-meter" aria-label={`${game.lives} lives remaining`}>
+            {Array.from({ length: game.rules.lives }, (_, index) => <Heart key={index} size={17} aria-hidden="true"
+              className={index < game.lives ? 'full-heart' : 'empty-heart'} />)}
+            <span className="sr-only" role="status">{game.lives} lives remaining</span>
+          </span>}
+        </div>}
         <progress aria-label="Matched pairs" value={matched} max={pairs} />
-        <div className={`board board-${difficulty}`} inert={game.paused ? true : undefined}>
+        <div className="board-shell">
+        {preview && <div className="phase-note">Memorize the cards <strong>{Math.max(1, Math.ceil((game.phaseAt - now) / 1000))}</strong></div>}
+        {shuffling && <div className="phase-note shuffle-note" role="status"><Shuffle size={16} /> Shuffling unmatched cards</div>}
+        <div className={`board board-${difficulty}${shuffling ? ' board-shuffling' : ''}`} inert={game.paused ? true : undefined}>
           {game.cards.map(({ id, symbol }, index) => {
             const matchedCard = game.matched.includes(id)
-            const revealed = matchedCard || game.open.includes(id)
+            const revealed = preview || matchedCard || game.open.includes(id)
             const [name, Icon, color] = symbols[symbol]
-            const disabled = game.paused || revealed || game.open.length === 2
+            const disabled = !canSelect(game) || revealed
             return (
               <button key={id} className={`memory-card${revealed ? ' revealed' : ''}${matchedCard ? ' matched' : ''}`}
                 aria-label={`Card ${index + 1}${revealed ? `, ${name}${matchedCard ? ', matched' : ''}` : ', face down'}`}
                 aria-disabled={disabled}
-                onClick={() => onSelect(id)}>
+                onClick={() => { if (!disabled) onSelect(id) }}>
                 <span className="card-flipper" aria-hidden="true">
                   <span className="card-back"><Sparkles /></span>
                   <span className="card-face" style={{ '--symbol': color }}><Icon /></span>
@@ -189,12 +197,18 @@ function GameBoard({ game, difficulty, onSelect, onPause, onResume, onRestart, o
             )
           })}
         </div>
+        {roundComplete && <motion.div className="round-overlay" role="status"
+          initial={{ opacity: 0, scale: .94 }} animate={{ opacity: 1, scale: 1 }}>
+          <Trophy size={28} /><strong>Round {game.round} complete</strong><span>Next up ? Round {game.round + 1}</span>
+        </motion.div>}
+        </div>
         <div className="game-actions">
           <button className="secondary" ref={pauseButton} onClick={() => {
             restorePauseFocus.current = true
             onPause()
           }}><Pause size={17} /> Pause</button>
           <button className="secondary" onClick={onRestart}><RotateCcw size={17} /> Restart</button>
+          {game.mode === 'endless' && <button className="secondary" onClick={onEnd}>End session</button>}
         </div>
         <p role="status" className="sr-only">{matched} of {pairs} pairs matched</p>
       </div>
@@ -206,23 +220,41 @@ function GameBoard({ game, difficulty, onSelect, onPause, onResume, onRestart, o
   )
 }
 
-function Result({ result, difficulty, onReplay, onChange, onHome }) {
+function Result({ game, best, onReplay, onChange, onHome }) {
   const heading = useRef(null)
   useEffect(() => heading.current.focus(), [])
+  const ended = game.reason === 'ended'
+  const mode = modes[game.mode]
+  const difficulty = game.rules.difficulty
+  const countdown = remainingTime(game, 0)
+  const stats = [
+    [Clock3, game.won ? 'Completion time' : 'Time played', formatTime(game.elapsed)],
+    [Target, 'Total moves', game.moves],
+    [Layers3, 'Matched pairs', game.mode === 'endless' ? game.totalMatched : `${game.totalMatched} / ${difficulties[difficulty].pairs}`],
+  ]
+  if (game.lives !== null) stats.push([Heart, 'Lives remaining', game.lives])
+  if (countdown !== null) stats.push([Clock3, 'Time remaining', formatCountdown(countdown)])
+  if (game.mode === 'endless') stats.push([Layers3, 'Round reached', game.round], [Trophy, 'Score', game.score])
   return (
     <section className="panel result-panel" aria-labelledby="result-title">
-      <Illustration victory />
-      <span className={`level-pill level-${difficulty}`}>{difficulties[difficulty].label}</span>
-      <h1 id="result-title" tabIndex={-1} ref={heading}>Congratulations!</h1>
-      <p>You matched every pair.</p>
-      {result.best && <div className="best-badge"><Trophy size={16} /> New personal best</div>}
+      {game.won ? <Illustration victory /> : <div className="defeat-art" aria-hidden="true">
+        <motion.div initial={{ opacity: 0, scale: .82 }} animate={{ opacity: 1, scale: 1 }}>
+          {ended ? <Layers3 size={54} /> : game.reason === 'time' ? <Clock3 size={54} /> : <Heart size={54} />}
+        </motion.div>
+      </div>}
+      <div className="game-tags result-tags"><span className="mode-tag" style={{ color: mode.color }}>{mode.label}</span>
+        <span className={`level-pill level-${difficulty}`}>{difficulties[difficulty].label}</span></div>
+      <h1 id="result-title" tabIndex={-1} ref={heading}>{game.won ? 'Congratulations!' : ended ? 'Session complete' : 'Game Over'}</h1>
+      <p>{game.won ? 'You matched every pair.' : ended ? 'Your Endless run has ended.' :
+        game.reason === 'time' ? 'Time ran out.' : 'You ran out of lives.'}</p>
+      {game.mode === 'classic' && game.won && <div className="best-badge"><Trophy size={16} />
+        {best ? 'New personal best' : 'Personal best still stands'}</div>}
       <div className="result-stats">
-        <div><Clock3 size={19} /><span>Completion time<strong>{formatTime(result.time)}</strong></span></div>
-        <div><Target size={19} /><span>Total moves<strong>{result.moves}</strong></span></div>
+        {stats.map(([Icon, label, value]) => <div key={label}><Icon size={19} /><span>{label}<strong>{value}</strong></span></div>)}
       </div>
       <div className="result-actions">
         <button className="primary" onClick={onReplay}><RotateCcw size={17} /> Play again</button>
-        <button className="secondary" onClick={onChange}><Layers3 size={17} /> Change difficulty</button>
+        <button className="secondary" onClick={onChange}><Layers3 size={17} /> Change mode</button>
       </div>
       <button className="text-button" onClick={onHome}><House size={16} /> Return to home</button>
     </section>
@@ -232,9 +264,11 @@ function Result({ result, difficulty, onReplay, onChange, onHome }) {
 function App() {
   const [preferences, setPreferences] = useState(loadPreferences)
   const [screen, setScreen] = useState('welcome')
+  const [mode, setMode] = useState('classic')
+  const [settings, setSettings] = useState(initialCustom)
   const [game, setGame] = useState(null)
   const [session, setSession] = useState(0)
-  const [result, setResult] = useState(null)
+  const [best, setBest] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
   const gameRef = useRef(null)
   const audio = useRef(null)
@@ -246,66 +280,67 @@ function App() {
     audio.current?.close().catch(() => {})
     audio.current = null
   }, [])
-  useEffect(() => {
-    if (screen !== 'game' || game.mismatchAt === null) return
-    const pending = game
-    let timer
-    function resolve() {
-      if (gameRef.current !== pending) return
-      const now = performance.now()
-      const next = resolveMismatch(pending, now)
-      if (next === pending) {
-        timer = window.setTimeout(resolve, Math.ceil(pending.mismatchAt - now))
-        return
-      }
-      updateGame(next)
-    }
-    timer = window.setTimeout(resolve, Math.max(0, Math.ceil(pending.mismatchAt - performance.now())))
-    return () => window.clearTimeout(timer)
-  }, [game, screen])
 
   function updateGame(next) {
     gameRef.current = next
     setGame(next)
   }
 
-  function start() {
-    updateGame(createGame(difficulty))
+  function commit(next) {
+    if (gameRef.current === next) return
+    updateGame(next)
+    if (sound && next.outcome) playSound(audio, next.outcome)
+    if (!isFinished(next)) return
+    if (next.won && next.mode === 'classic') {
+      const completion = recordCompletion(records, next.rules.difficulty, next.elapsed, next.moves)
+      setPreferences((previous) => ({ ...previous, records: completion.records }))
+      setBest(completion.best)
+    }
+    setScreen('result')
+    window.scrollTo(0, 0)
+  }
+
+  useEffect(() => {
+    if (screen !== 'game') return
+    return scheduleGame(game, (next) => {
+      if (gameRef.current === game) commit(next)
+    })
+  }, [game, screen, sound, records])
+
+  function start(selectedMode = mode) {
+    setMode(selectedMode)
+    updateGame(createGame(difficulty, undefined, { mode: selectedMode, settings, now: performance.now() }))
     setSession((previous) => previous + 1)
+    setBest(false)
     setScreen('game')
     window.scrollTo(0, 0)
   }
 
-  function home(changeDifficulty = false) {
+  function navigate(nextScreen) {
     updateGame(null)
-    setScreen('welcome')
-    requestAnimationFrame(() => {
-      const target = changeDifficulty ? main.current.querySelector('input:checked') : main.current
-      target?.focus()
-    })
+    setScreen(nextScreen)
+    window.scrollTo(0, 0)
+    if (nextScreen === 'welcome') main.current.focus()
   }
 
-  function flip(id) {
-    const current = gameRef.current
-    if (!current) return
-    const next = selectCard(current, id, performance.now())
-    if (next === current) return
-    updateGame(next)
-    if (sound) playSound(audio, next.outcome)
-    if (next.won) {
-      const completion = recordCompletion(records, difficulty, next.elapsed, next.moves)
-      setPreferences((previous) => ({ ...previous, records: completion.records }))
-      setResult({ best: completion.best, time: next.elapsed, moves: next.moves })
-      setScreen('result')
-      window.scrollTo(0, 0)
+  function chooseMode(selectedMode) {
+    if (selectedMode === 'endless') {
+      start(selectedMode)
+      return
     }
+    setMode(selectedMode)
+    navigate('setup')
+  }
+
+  function chooseDifficulty(id) {
+    setPreferences((previous) => ({ ...previous, difficulty: id }))
   }
 
   return (
     <MotionConfig reducedMotion="user">
       <header className="site-header">
         <div className="site-width flex items-center justify-between">
-          <button className="brand" aria-label="Flipora home" onClick={() => home()}>
+          <button className="brand" aria-label="Flipora home" onClick={() => navigate('welcome')}>
             <img src={`${import.meta.env.BASE_URL}flipora.svg`} alt="" width="37" height="37" /> Flipora<span>.</span>
           </button>
           <button className="sound-button" aria-label="Sound" aria-pressed={sound}
@@ -315,14 +350,19 @@ function App() {
         </div>
       </header>
       <main className="site-width" tabIndex={-1} ref={main}>
-        {screen === 'welcome' && <Welcome preferences={preferences} onStart={start} onHelp={() => setHelpOpen(true)}
-          onDifficulty={(id) => setPreferences((previous) => ({ ...previous, difficulty: id }))} />}
-        {screen === 'game' && <GameBoard key={session} game={game} difficulty={difficulty} onSelect={flip}
-          onPause={() => updateGame(pauseGame(gameRef.current, performance.now()))}
+        {screen === 'welcome' && <Welcome preferences={preferences} onStart={() => start('classic')}
+          onHelp={() => setHelpOpen(true)} onModes={() => navigate('modes')} onDifficulty={chooseDifficulty} />}
+        {screen === 'modes' && <ModesScreen onHome={() => navigate('welcome')} onPlay={chooseMode} />}
+        {screen === 'setup' && <ModeSetup mode={mode} settings={settings} setSettings={setSettings} difficulty={difficulty}
+          onDifficulty={chooseDifficulty} onBack={() => navigate('modes')} onStart={() => start()} />}
+        {screen === 'game' && <GameBoard key={session} game={game}
+          onSelect={(id) => commit(selectCard(gameRef.current, id, performance.now()))}
+          onPause={() => commit(pauseGame(gameRef.current, performance.now()))}
           onResume={() => updateGame(resumeGame(gameRef.current, performance.now()))}
-          onRestart={start} onHome={() => home()} />}
-        {screen === 'result' && <Result result={result} difficulty={difficulty} onReplay={start}
-          onChange={() => home(true)} onHome={() => home()} />}
+          onRestart={() => start()} onHome={() => navigate('welcome')}
+          onEnd={() => commit(endSession(gameRef.current, performance.now()))} />}
+        {screen === 'result' && <Result game={game} best={best} onReplay={() => start()}
+          onChange={() => navigate('modes')} onHome={() => navigate('welcome')} />}
       </main>
       <footer className="site-width site-footer"><span>Flipora</span><span>Flip. Match. Master.</span></footer>
       {helpOpen && <Modal title="How to play" onClose={() => setHelpOpen(false)}>

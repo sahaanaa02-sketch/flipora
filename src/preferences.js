@@ -49,6 +49,7 @@ const melodies = {
   match: [523, 659, 784],
   miss: [330, 220],
   win: [523, 659, 784, 1047],
+  loss: [330, 262, 196],
 }
 
 export function playSound(audio, effect) {
