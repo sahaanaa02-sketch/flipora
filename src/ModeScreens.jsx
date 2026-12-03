@@ -1,14 +1,14 @@
 import React, { useEffect, useRef } from 'react'
-import { motion } from 'framer-motion'
+import { m } from 'framer-motion'
 import {
-  ArrowLeft, ArrowRight, Brain, Clock3, Flame, Gamepad2, Heart, Infinity as InfinityIcon,
+  ArrowLeft, ArrowRight, Brain, Clock3, Flame, Gamepad2, Heart, Infinity as InfinityIcon, Map, CalendarDays,
   Layers3, Play, Shuffle, SlidersHorizontal, Zap,
 } from 'lucide-react'
-import { customOptions, difficulties, modes, validateCustom } from './modes.js'
+import { adventureMode, customOptions, difficulties, modes, validateCustom } from './modes.js'
 
 const icons = {
   classic: Gamepad2, time: Clock3, survival: Heart, endless: InfinityIcon,
-  flash: Brain, chaos: Shuffle, custom: SlidersHorizontal,
+  flash: Brain, chaos: Shuffle, custom: SlidersHorizontal, adventure: Map, daily: CalendarDays,
 }
 
 export function DifficultyOptions({ difficulty, onChange }) {
@@ -27,26 +27,34 @@ export function DifficultyOptions({ difficulty, onChange }) {
   </fieldset>
 }
 
+const allModes = {
+  ...modes,
+  adventure: { ...adventureMode, description: 'Clear levels and unlock the next board across four stages.', challenge: '20 levels · Up to 60 stars' },
+  daily: { label: 'Daily Challenge', description: 'Play the same seeded puzzle throughout the local day.', challenge: 'A new puzzle at midnight', color: '#79dcef' },
+}
+
 export function ModesScreen({ onHome, onPlay }) {
   const title = useRef(null)
   useEffect(() => title.current.focus(), [])
   return <section className="modes-screen" aria-labelledby="modes-title">
     <button className="text-button" onClick={onHome}><ArrowLeft size={17} /> Home</button>
     <div className="mode-intro">
-      <h1 id="modes-title" ref={title} tabIndex={-1}>Game modes</h1>
+      <h1 id="modes-title" ref={title} tabIndex={-1}>Game Modes</h1>
       <p>Choose how you want to play.</p>
     </div>
-    <div className="mode-grid">
-      {Object.entries(modes).map(([id, mode], index) => {
+    <div className="mode-grid catalog-grid">
+      {Object.entries(allModes).map(([id, mode], index) => {
         const Icon = icons[id]
-        return <motion.div key={id} className="panel mode-card" style={{ '--accent': mode.color }}
+        return <m.div key={id} className="panel mode-card" style={{ '--accent': mode.color }}
           initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.035 }}>
-          <div className="mode-icon"><Icon size={23} /></div>
+          <div className="mode-icon"><Icon size={26} /></div><Icon className="catalog-art" aria-hidden="true" />
           <h2>{mode.label}</h2>
           <p>{mode.description}</p>
-          <span className="mode-challenge">{mode.challenge}</span>
+          <div className="catalog-meta"><span className="mode-challenge">{mode.challenge}</span>
+          <small>{id === 'daily' ? '+150 XP and 100 coins on first clear' : id === 'adventure' ? '+100 XP and 50 coins per first level clear' :
+            id === 'endless' ? 'XP and coins for cleared rounds' : 'XP and coins on victory'}</small></div>
           <button className="secondary mode-play" aria-label={`Play ${mode.label}`} onClick={() => onPlay(id)}>Play <ArrowRight size={16} /></button>
-        </motion.div>
+        </m.div>
       })}
     </div>
   </section>

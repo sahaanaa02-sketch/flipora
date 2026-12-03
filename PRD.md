@@ -57,3 +57,13 @@ Run `npm ci`, `npm run test`, and `npm run build`. Use `npm run dev` for browser
 - Settings exposes three original music styles, independent music and effects controls, default difficulty, reduced motion, and confirmed reset. Audio starts after a gesture and background playback stops while the tab is hidden.
 - Version 2 progression storage validates and preserves earlier data and keeps history and ranking retention bounded. Features run from loaded static assets and depend on the browser clock and storage. See [storage and offline behavior](README.md#browser-storage-and-offline-use).
 - Run `npm run test` and `npm run build` before release. Browser acceptance covers deck preview and equipping, local midnight rollover, profile editing, assisted ranking filters, audio activation and volume, responsive navigation, and reset cancellation.
+
+## Phase 4 release criteria
+
+- The dashboard prioritizes Quick Play, Adventure, and Daily Challenge, with persisted player rank, wallet, achievements, and personal statistics.
+- Desktop navigation shows the main destinations. A keyboard-operable menu exposes all secondary screens and contains primary navigation on narrow viewports. The catalogue links to all nine modes through their existing entry points.
+- Active games request confirmation before leaving, restarting, or ending an Endless run. The in-app prompt pauses progression and leaves the same board in place when dismissed. Browser reload and tab exit use the browser's native warning where supported.
+- The board retains its layout while preview, mismatch, shuffle, and power-up messages change. Successful and incorrect pairs include non-colour feedback. Results prioritize the next Adventure level when one is available.
+- The build loads activity screens on demand and uses the animation feature bundle needed by the app. A countdown refresh updates the timer display without re-rendering every card.
+- Release verification includes the full Vitest suite, a clean static Vite build, and representative browser checks of gameplay, active-session safeguards, controls, responsive layouts, and data after refresh.
+- Deploy as a Vite static build to Vercel using the repository root, `npm run build`, and `dist`. See the [README deployment instructions](README.md#deploy-to-vercel).

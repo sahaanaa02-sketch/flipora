@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react'
+import React, { useState } from 'react'
 import { Screen, StatGrid } from './ExperienceScreens.jsx'
 import { activityModes, configKey, configLabel, filterActivity, leaderboardMetrics, rankRecords, summarizeActivity } from './activity.js'
 import { localDate } from './daily.js'
@@ -114,4 +114,9 @@ export function AnalyticsScreen({ data, onHome }) {
     {group && <GroupPicker groups={groups} group={group[0]} select={select} />}
     <Chart title="Completion time trend" values={trend} format={formatTime} />
   </Screen>
+}
+
+export default function ActivityScreens({ screen, ...props }) {
+  const Screen = { history: HistoryScreen, leaderboard: LeaderboardScreen, analytics: AnalyticsScreen }[screen]
+  return <Screen {...props} />
 }

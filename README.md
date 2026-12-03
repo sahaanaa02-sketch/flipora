@@ -2,7 +2,7 @@
 
 **Flip. Match. Master.**
 
-A modern, responsive memory matching game built with React, featuring multiple difficulty levels, animated cards and performance tracking.
+A single-player memory game with nine modes, twenty Adventure levels, a daily puzzle, unlockable decks, and a local player profile. Match cards for a quick round or follow your performance across longer sessions.
 
 ## Game modes
 
@@ -76,9 +76,9 @@ The 16 badges cover victories (1, 5, 10, 25, and 50), a perfect victory, a Class
 
 Each session allows three uses, including all Endless rounds combined. Powers activate between pair attempts. Active countdowns keep running during temporary reveals, and pausing freezes them. An assisted result remains eligible for ordinary victory rewards and up to two stars. Classic personal bests require unassisted play.
 
-## Player dashboard and Theme Store
+## Dashboard, navigation, and Theme Store
 
-The dashboard links to Quick Play, all game modes, Adventure, Daily Challenge, the local profile, achievements, the Theme Store, history, the personal leaderboard, analytics, and settings. The Player Profile supports a 1?24 character name, eight illustrated avatars, and lifetime totals.
+Quick Play starts Classic at the selected difficulty. The dashboard highlights Adventure, Daily Challenge, the player wallet, recent achievements, and personal statistics. The navigation menu links to the profile, achievements, Theme Store, history, personal leaderboard, analytics, and settings. Restarting or leaving an active game asks for confirmation. Cancel to return to the same board and timer. The Player Profile supports a 1?24 character name, eight illustrated avatars, and lifetime totals.
 
 | Theme | Price in virtual coins |
 | --- | ---: |
@@ -119,7 +119,7 @@ Sound effects and background music have separate toggles and volume sliders. Mus
 
 ## Browser storage and offline use
 
-The app needs no network APIs after the static assets load. It does not include an offline reload cache. The browser clock and LocalStorage drive the daily challenges and virtual wallet, so neither is tamper-proof. Saves are local to this browser and origin.
+The app needs no network APIs after the static assets load. It does not include an offline reload cache. The browser clock and LocalStorage drive the daily challenges and virtual wallet, so neither is tamper-proof. Saves are local to this browser and origin. The Personal Leaderboard ranks your own comparable runs locally. Simultaneous tabs can overwrite each other because browser storage has no atomic multi-tab transaction in this app.
 
 The existing `flipora.preferences` key retains Classic bests, difficulty, and the effects toggle. The `flipora.progression` save migrates to schema 2 and preserves earlier lifetime progression and supported reward receipts. New sections store profile, themes, streaks, activity, and settings. History starts with Phase 3, so no historical sessions are inferred. Malformed fields fall back to validated defaults, and newer schema versions are protected against overwrites.
 
@@ -148,7 +148,19 @@ npm run build
 npm run preview
 ```
 
-Deploy the generated `dist/` directory to a static host. The preview command serves the build locally.
+The build generates static files in `dist/`. Preview the result locally before uploading that directory to a static host.
+
+## Deploy to Vercel
+
+1. Import the repository into Vercel. Set the root directory to the repository root and select the **Vite** framework preset.
+2. Use `npm ci` for installation, `npm run build` for the build command, and `dist` as the output directory. Use a Node.js version supported by `package.json`. This app has no environment variables to configure.
+3. Open the resulting preview deployment and verify the favicon, dashboard, Quick Play, and an activity screen. Player data on the deployment belongs to that deployment's browser origin.
+
+The app switches views inside one HTML entry point, so the current architecture needs no route rewrites or `vercel.json`. [Vercel Vite deployment documentation](https://vercel.com/docs/frameworks/frontend/vite)
+
+## Release checks
+
+Run `npm run test`, `npm run build`, and `npm run preview`. In the preview, check the dashboard, open the compact menu, play a round, cancel and confirm a restart, and inspect the results and the stored history. Check the 24-card board and secondary screens at 320, 375, 390, 768, 1024, 1440, and 1920 pixels, plus mobile landscape. Verify keyboard focus, reduced motion, audio after a user gesture, and social cards on the public deployment.
 
 ## Project structure
 
@@ -156,7 +168,7 @@ Deploy the generated `dist/` directory to a static host. The preview command ser
 | --- | --- |
 | `index.html` | Application entry point and page metadata |
 | `public/flipora.svg` | Logo and favicon |
-| `src/main.jsx` | Welcome, board, and results screens and the game session lifecycle |
+| `src/main.jsx` | App shell, dashboard hero, board, dialogs, results, and session lifecycle |
 | `src/ModeScreens.jsx` | Mode picker, difficulty controls, and Custom Game setup |
 | `src/modes.js` | Mode metadata, rule presets, round scaling, and Custom Game validation |
 | `src/game.js` | Shared state transitions, deck generation, and deadline scheduling |
@@ -169,7 +181,7 @@ Deploy the generated `dist/` directory to a static host. The preview command ser
 | `src/daily.js` | Seeded challenges, local calendar helpers, and streaks |
 | `src/activity.js` | History records, comparable rankings, and analytics |
 | `src/ExperienceScreens.jsx` | Dashboard, daily, profile, store, and settings |
-| `src/ActivityScreens.jsx` | History, leaderboard, and analytics screens |
+| `src/ActivityScreens.jsx` | On-demand history, leaderboard, and analytics screens |
 | `src/music.js` | Original background music and playback lifecycle |
 | `src/experience.test.js` | Phase 3 storage, challenge, theme, and activity tests |
 | `src/styles.css` | Tailwind import, visual styles, and responsive layouts |

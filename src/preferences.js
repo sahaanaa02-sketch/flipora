@@ -25,7 +25,8 @@ export function loadPreferences() {
 
 export function savePreferences(preferences) {
   try {
-    localStorage.setItem(key, JSON.stringify(preferences))
+    const serialized = JSON.stringify(preferences)
+    if (localStorage.getItem(key) !== serialized) localStorage.setItem(key, serialized)
   } catch {
     // Play remains available when browser storage is restricted.
   }

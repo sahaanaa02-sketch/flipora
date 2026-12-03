@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { motion } from 'framer-motion'
+import { m } from 'framer-motion'
 import {
   ArrowLeft, ArrowRight, Brain, Clock3, Coins, Compass, Crown, Eye, Flag, Flame, Gem,
   Heart, Lightbulb, LockKeyhole, Map, Medal, Play, Shield, Sparkles, Sprout, Star, Target,
@@ -20,10 +20,10 @@ const filters = ['All', ...new Set(achievements.map(({ category }) => category))
 
 export function Stars({ value, animated = false }) {
   return <span className="stars" role="img" aria-label={`${value} out of 3 stars`}>
-    {[1, 2, 3].map((star) => <motion.span key={star} aria-hidden="true"
+    {[1, 2, 3].map((star) => <m.span key={star} aria-hidden="true"
       initial={animated ? { opacity: 0 } : false} animate={{ opacity: 1 }} transition={{ delay: animated ? star * 0.12 : 0 }}>
       <Star className={star <= value ? 'earned-star' : ''} />
-    </motion.span>)}
+    </m.span>)}
   </span>
 }
 
@@ -85,7 +85,7 @@ export function AdventureMap({ records, onStart, onHome }) {
     <div className="stage-grid">
       {adventureStages.map((stage, index) => {
         const cleared = stage.levels.filter(({ id }) => records[id]).length
-        return <motion.section className="panel stage-panel" key={stage.title} style={{ '--accent': stage.color }}
+        return <m.section className="panel stage-panel" key={stage.title} style={{ '--accent': stage.color }}
           initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.05 }}>
           <div className="stage-heading"><h2>{stage.title}</h2><span>{cleared} / 5 cleared</span></div>
           <progress aria-label={`${stage.title} completion`} value={cleared} max={5} />
@@ -101,7 +101,7 @@ export function AdventureMap({ records, onStart, onHome }) {
               <Stars value={record?.stars ?? 0} />
             </button>
           })}</div>
-        </motion.section>
+        </m.section>
       })}
     </div>
   </section>
@@ -164,9 +164,9 @@ export function RewardDetails({ game, rewards, stars }) {
 
 export function RewardNotice({ notice, onDismiss }) {
   if (!notice?.rank && !notice?.badges.length) return null
-  return <motion.div className="panel reward-notice" initial={{ opacity: 0, scale: .93 }} animate={{ opacity: 1, scale: 1 }}>
+  return <m.div className="panel reward-notice" initial={{ opacity: 0, scale: .93 }} animate={{ opacity: 1, scale: 1 }}>
     <div role="status">{notice.rank && <strong>Rank up · {notice.rank}</strong>}
       {notice.badges.map((id) => <span key={id}>Achievement unlocked · {achievements.find((badge) => badge.id === id).title}</span>)}</div>
     <button className="secondary" onClick={onDismiss}>Dismiss</button>
-  </motion.div>
+  </m.div>
 }

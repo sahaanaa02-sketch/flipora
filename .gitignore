@@ -158,3 +158,6 @@ vite.config.ts.timestamp-*
 
 # Vite local state
 .vite/
+
+# Local Vercel project metadata
+.vercel/

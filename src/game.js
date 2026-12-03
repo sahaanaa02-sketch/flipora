@@ -55,6 +55,10 @@ export function isFinished(game) {
   return game.phase === 'won' || game.phase === 'lost'
 }
 
+export function hasActiveSession(game) {
+  return Boolean(game && !isFinished(game))
+}
+
 function finish(game, now, reason) {
   const won = reason === 'clear'
   return {
@@ -140,9 +144,14 @@ export function advanceGame(game, now, random) {
   return { ...game, phase: 'playing', phaseAt: null, cards, outcome: null }
 }
 
-export function pauseGame(game, now) {
+function resolveDueTransitions(game, now) {
   let current = game
   while (nextDeadline(current) <= now) current = advanceGame(current, now)
+  return current
+}
+
+export function pauseGame(game, now) {
+  const current = resolveDueTransitions(game, now)
   if (current.paused || isFinished(current)) return current
   return {
     ...current, outcome: null, phase: 'paused', paused: true, resumePhase: current.phase, pausedAt: now,
@@ -162,7 +171,7 @@ export function resumeGame(game, now) {
 
 export function endSession(game, now) {
   if (isFinished(game)) return game
-  const current = nextDeadline(game) <= now ? advanceGame(game, now) : game
+  const current = resolveDueTransitions(game, now)
   return isFinished(current) ? current : finish(current, now, 'ended')
 }
 

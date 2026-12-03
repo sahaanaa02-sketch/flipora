@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { motion } from 'framer-motion'
-import { ArrowLeft, CalendarDays, ChartNoAxesCombined, Coins, Flame, Gamepad2, History, Layers3, Lock, Play, Settings, Trophy, UserRound } from 'lucide-react'
+import { m } from 'framer-motion'
+import { ArrowLeft, CalendarDays, ChartNoAxesCombined, Coins, Flame, Gamepad2, History, Layers3, Lock, Menu, Play, Settings, Trophy, UserRound } from 'lucide-react'
 import { formatCountdown } from './game.js'
 import { difficulties, gameRules, modes } from './modes.js'
 import { achievements } from './progression.js'
@@ -42,10 +42,52 @@ function RecentBadges({ data }) {
   </div>
 }
 
-const links = [
-  ['profile','Profile',UserRound], ['store','Theme Store',Layers3], ['leaderboard','Personal Leaderboard',Trophy],
-  ['history','Game History',History], ['analytics','Performance Analytics',ChartNoAxesCombined], ['settings','Settings',Settings],
+const primaryNav = [['welcome','Home'], ['modes','Game Modes'], ['adventure','Adventure'], ['daily','Daily Challenge']]
+const extraNav = [
+  ['store','Theme Store',Layers3], ['achievements','Achievements',Trophy], ['leaderboard','Personal Leaderboard',Trophy],
+  ['history','Game History',History], ['analytics','Performance Analytics',ChartNoAxesCombined],
+  ['profile','Player Profile',UserRound], ['settings','Settings',Settings],
 ]
+
+export function SiteNavigation({ screen, game, navigate }) {
+  const [open, setOpen] = useState(false)
+  const container = useRef(null)
+  const toggle = useRef(null)
+  const current = screen === 'setup' || screen === 'game' || screen === 'result' ?
+    game?.daily ? 'daily' : game?.mode === 'adventure' ? 'adventure' : 'modes' : screen
+  useEffect(() => {
+    if (!open) return
+    function dismiss(event) {
+      if (!container.current?.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('focusin', dismiss)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('focusin', dismiss)
+    }
+  }, [open])
+  function visit(id) {
+    if (open) toggle.current.focus({ preventScroll: true })
+    setOpen(false)
+    navigate(id)
+  }
+  const button = ([id, label, Icon]) => <button key={id} aria-current={current === id ? 'page' : undefined}
+    onClick={() => visit(id)}>{Icon && <Icon size={16} aria-hidden="true" />}{label}</button>
+  return <nav className="site-navigation" aria-label="Flipora" ref={container} onKeyDown={(event) => {
+    if (open && event.key === 'Escape') { setOpen(false); toggle.current.focus(); event.stopPropagation() }
+  }}>
+    <div className="nav-primary">{primaryNav.map(button)}</div>
+    <button className="nav-toggle" ref={toggle} aria-expanded={open} aria-controls="site-menu"
+      aria-label="Navigation menu" onClick={() => setOpen(!open)}>
+      <Menu size={19} aria-hidden="true" /><span>Menu</span>
+    </button>
+    <div id="site-menu" className="panel nav-menu" hidden={!open}>
+      <div className="nav-mobile-links">{primaryNav.map(button)}</div>
+      {extraNav.map(button)}
+    </div>
+  </nav>
+}
 
 const avatarNames = ['Cat','Fox','Frog','Panda','Owl','Octopus','Robot','Dragon']
 const avatarColors = ['#c29cff','#ffb181','#8fdbaf','#d5c9ee','#ffd68e','#f3a3da','#8bd5ff','#c9e793']
@@ -82,8 +124,15 @@ export function Dashboard({ data, navigate }) {
       <button className="panel dashboard-card" onClick={() => navigate('adventure')}><Gamepad2 size={23} />
         <span><strong>Adventure</strong><small>{Object.keys(data.adventure).length} of 20 levels cleared</small></span></button>
     </div>
-    <div className="dashboard-links">{links.map(([id,label,Icon]) => <button className="secondary" key={id} onClick={() => navigate(id)}><Icon size={16} /> {label}</button>)}</div>
-    <RecentBadges data={data} />
+    <div className="dashboard-support panel">
+      <RecentBadges data={data} />
+      <div className="dashboard-metrics"><h2>Player statistics</h2><dl>
+        <div><dt>Games played</dt><dd>{data.played}</dd></div>
+        <div><dt>Wins</dt><dd>{data.wins}</dd></div>
+        <div><dt>Highest combo</dt><dd>{data.highestCombo}</dd></div>
+      </dl></div>
+      <button className="secondary" onClick={() => navigate('store')}><Layers3 size={17} /> Theme Store</button>
+    </div>
   </>
 }
 
@@ -150,7 +199,7 @@ export function ThemeStore({ data, buy, equip, Modal, onHome }) {
     <div className="mode-grid">{Object.values(themes).filter(({ id }) => !ownedOnly || data.ownedThemes.includes(id)).map((entry) => {
       const owned = data.ownedThemes.includes(entry.id)
       const equipped = data.equippedTheme === entry.id
-      return <motion.article className="panel mode-card theme-card" key={entry.id} style={{ '--accent': entry.accent }}
+      return <m.article className="panel mode-card theme-card" key={entry.id} style={{ '--accent': entry.accent }}
         animate={purchased === entry.id ? { scale: [1,1.035,1] } : { scale: 1 }}>
         <ThemePreview theme={entry} /><h2>{entry.name}</h2><p>{entry.description}</p>
         <span className="mode-challenge">{equipped ? 'Equipped' : owned ? 'Owned' : <><Lock size={14} /> {entry.price} coins</>}</span>
@@ -159,7 +208,7 @@ export function ThemeStore({ data, buy, equip, Modal, onHome }) {
           {owned ? <button className="secondary" disabled={equipped} onClick={() => equip(entry.id)}>Equip</button> :
             <button className="primary" aria-label={'Unlock ' + entry.name} onClick={() => { setPreview(entry.id); setConfirm(true) }}>Unlock</button>}
         </div>
-      </motion.article>
+      </m.article>
     })}</div>
     {theme && <Modal title={confirm ? 'Unlock ' + theme.name : theme.name + ' preview'} onClose={close}>
       <ThemePreview theme={theme} full /><p>{theme.description}</p>

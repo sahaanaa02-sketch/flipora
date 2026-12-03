@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  advanceGame, createDeck, createGame, difficulties, elapsedTime, endSession, nextDeadline, pauseGame,
+  activatePower, advanceGame, createDeck, createGame, difficulties, elapsedTime, endSession, hasActiveSession, nextDeadline, pauseGame,
   remainingTime, resolveMismatch, resumeGame, scheduleGame, selectCard, shuffle,
 } from './game.js'
 import { initialCustom, modes, validateCustom } from './modes.js'
@@ -274,6 +274,52 @@ describe('Phase 1 modes', () => {
       scheduleGame(initial, callback, clock)
       vi.runAllTimers()
       expect(callback).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ phase: 'lost', reason: 'time' }))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('release gameplay safeguards', () => {
+  it('preserves a timed defeat when the browser wakes after both the mismatch and the countdown', () => {
+    let game = createGame('easy', undefined, { mode: 'time', now: 0 })
+    game = selectCard(game, 0, 59000)
+    game = selectCard(game, 2, 59010)
+    const ended = endSession(game, 62000)
+    expect(ended).toMatchObject({ reason: 'time', elapsed: 60000, moves: 1 })
+    expect(remainingTime(ended, 62000)).toBe(0)
+  })
+
+  it('protects unfinished games during previews, board resolution, and ordinary play', () => {
+    expect(hasActiveSession(null)).toBe(false)
+    const preview = createGame('easy', undefined, { mode: 'flash', now: 1000 })
+    const ready = createGame('easy')
+    const playing = selectCard(ready, 0, 1000)
+    const mismatch = selectCard(playing, 2, 1100)
+    const power = activatePower(ready, 'hint', 20, 1000)
+    for (const current of [preview, ready, playing, mismatch, power]) {
+      expect(hasActiveSession(current)).toBe(true)
+      expect(hasActiveSession(pauseGame(current, 1150))).toBe(true)
+      expect(hasActiveSession(endSession(current, 1200))).toBe(false)
+    }
+  })
+
+  it.each(['preview', 'mismatch', 'power'])('cancels a pending %s callback before restarting', (phase) => {
+    vi.useFakeTimers()
+    try {
+      const now = Date.now()
+      const ready = createGame('easy', undefined, { sessionId: 'old', now })
+      const pending = phase === 'preview' ? createGame('easy', undefined, { mode: 'flash', now }) :
+        phase === 'power' ? activatePower(ready, 'reveal', 50, now) :
+          selectCard(selectCard(ready, 0, now), 2, now)
+      const advance = vi.fn()
+      const cancel = scheduleGame(pending, advance, { now: () => Date.now() })
+      expect(vi.getTimerCount()).toBe(1)
+      cancel()
+      const next = createGame('easy', undefined, { sessionId: 'new', now })
+      vi.runAllTimers()
+      expect(advance).not.toHaveBeenCalled()
+      expect(next).toMatchObject({ sessionId: 'new', phase: 'ready', moves: 0, revealed: [], open: [] })
     } finally {
       vi.useRealTimers()
     }
